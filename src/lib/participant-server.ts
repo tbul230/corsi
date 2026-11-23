@@ -42,6 +42,8 @@ export function describeServerError(err: unknown): [{ error: string; code: strin
   let status = 503;
   if (/FIREBASE_SERVICE_ACCOUNT|SESSION_SECRET/.test(message)) {
     body = { code: 'SERVER_NOT_CONFIGURED', error: 'The study server is missing part of its configuration, so nothing could be saved. The research team needs to fix this — please try again later.' };
+  } else if (grpc === 8 || /RESOURCE_EXHAUSTED|Quota exceeded/i.test(message)) {
+    body = { code: 'DAILY_LIMIT', error: 'The study has reached its free database limit for today, so nothing can load or be saved right now. It resets at midnight Pacific time (3 AM Eastern). Your saved results are safe.' };
   } else if (grpc === 7 || grpc === 16 || /PERMISSION_DENIED|UNAUTHENTICATED|invalid_grant/i.test(message)) {
     body = { code: 'DATABASE_AUTH_FAILED', error: 'The study server could not log in to its database, so nothing could be saved. The research team needs to fix this — please try again later.' };
   } else if (grpc === 14 || grpc === 4 || /UNAVAILABLE|DEADLINE_EXCEEDED|ETIMEDOUT|ECONNRESET|fetch failed/i.test(message)) {

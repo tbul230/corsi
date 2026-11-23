@@ -92,18 +92,30 @@ export default function AdminDashboard({ data: allData, email }: { data: AdminDa
   const [selectedSession, setSelectedSession] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Time the server data last arrived (it changes identity on every refresh).
-  // Set in the browser only (a server-rendered time would differ from the browser's and break hydration).
-  const [dataTime, setDataTime] = useState<string | undefined>(undefined);
-  useEffect(() => setDataTime(new Date().toISOString()), [allData]);
-
-  // Keep the Overview numbers, charts and p-values live: re-fetch the data every 15 seconds while the tab is visible.
+  // Live Overview: the charts and p-values poll the cheap results summary every 30 seconds. (The full admin data —
+  // every trial and event — is only loaded when the page opens or "Refresh data" is pressed: re-reading it every
+  // few seconds used up the database's free daily limit.)
+  const [live, setLive] = useState<{ rows: ResultRow[]; at: string } | null>(null);
   useEffect(() => {
-    const id = setInterval(() => {
-      if (document.visibilityState === 'visible') router.refresh();
-    }, 15_000);
-    return () => clearInterval(id);
-  }, [router]);
+    let stop = false;
+    const load = async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const res = await fetch(`/api/admin/results${includeTest ? '?include_test=1' : ''}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const d = (await res.json()) as { sessions: ResultRow[]; generated_at: string };
+        if (!stop) setLive({ rows: d.sessions, at: d.generated_at });
+      } catch {
+        /* keep showing the last data */
+      }
+    };
+    void load();
+    const id = setInterval(load, 30_000);
+    return () => {
+      stop = true;
+      clearInterval(id);
+    };
+  }, [includeTest]);
 
   const { participants, sessions, trials, events } = data;
   const pById = useMemo(() => new Map(participants.map((p) => [p.id, p])), [participants]);
@@ -218,7 +230,7 @@ export default function AdminDashboard({ data: allData, email }: { data: AdminDa
               </div>
             </div>
           </div>
-          <ResultsCharts rows={rows} totalParticipants={participants.length} participantLabel="Code" updatedAt={dataTime} />
+          <ResultsCharts rows={live?.rows ?? rows} totalParticipants={participants.length} participantLabel="Code" updatedAt={live?.at} />
         </div>
       ) : null}
 

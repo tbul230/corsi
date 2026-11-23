@@ -5,7 +5,7 @@ import ResultsCharts from '@/components/ResultsCharts';
 import { Alert, Spinner } from '@/components/ui';
 import type { PublicResults } from '@/lib/types';
 
-const REFRESH_MS = 10_000;
+const REFRESH_MS = 30_000;
 
 export default function LiveResults() {
   const [data, setData] = useState<PublicResults | null>(null);
@@ -42,7 +42,7 @@ export default function LiveResults() {
       {error ? <div className="mb-4"><Alert>{error}</Alert></div> : null}
       <ResultsCharts rows={data.sessions} totalParticipants={data.total_participants} highlight="You" updatedAt={data.generated_at} />
       <p className="mt-4 text-xs muted" aria-live="polite">
-        Live · updated {new Date(data.generated_at).toLocaleTimeString()} · refreshes every 10 seconds
+        Live · updated {new Date(data.generated_at).toLocaleTimeString()} · refreshes every 30 seconds
       </p>
     </>
   );

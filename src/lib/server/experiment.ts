@@ -272,6 +272,7 @@ export async function registerParticipant(
     if (!reserved.existing) tx.create(reserved.ref, { participant_id: pid, created_at: now });
     tx.set(cRef, { order_counts: { [order.join('>')]: FieldValue.increment(1) } }, { merge: true });
   });
+  await refreshResultsSnapshot();
   return getParticipantState(pid);
 }
 
@@ -300,6 +301,7 @@ export async function createTestParticipant(testPrefix: string) {
     tx.create(participants().doc(pid), doc);
     tx.create(reserved.ref, { participant_id: pid, created_at: now });
   });
+  await refreshResultsSnapshot();
   return pid;
 }
 
@@ -462,6 +464,12 @@ export async function nextTrial(pid: string, sid: string, inputType?: unknown) {
 }
 
 export async function submitTrial(pid: string, sid: string, response: unknown, responseTimeMs: unknown) {
+  const result = await submitTrialTx(pid, sid, response, responseTimeMs);
+  if (result.finished) await refreshResultsSnapshot();
+  return result;
+}
+
+function submitTrialTx(pid: string, sid: string, response: unknown, responseTimeMs: unknown) {
   return db().runTransaction(async (tx) => {
     const { ref, s } = await ownedSession(tx, pid, sid);
     const pRef = participants().doc(pid);
@@ -580,57 +588,140 @@ export async function resetTestCondition(pid: string, condition: Condition) {
     experiment_completed: false,
     experiment_completed_at: null
   });
+  await refreshResultsSnapshot();
   return getParticipantState(pid);
 }
 
 // ---------------------------------------------------------------- results
+/*
+ * Live pages poll for results every 30 seconds, by every viewer at once. Reading every participant and session
+ * on each poll used up Firestore's free daily read quota within minutes, so instead:
+ *   - one summary document (meta/results_snapshot) holds everything the charts need;
+ *   - it is rebuilt only when something changes (a test finishes, someone registers, an admin deletes data);
+ *   - each server instance keeps it in memory for 15 seconds, so many viewers share a single read.
+ * Polling therefore costs at most ~4 reads a minute per server instance, however many people are watching.
+ */
+interface SnapshotPerson {
+  id: string;
+  code: string;
+  is_test: boolean;
+  created_at: string;
+}
+interface SnapshotRow {
+  pid: string;
+  condition: Condition;
+  condition_order: number;
+  corsi_span: number;
+  accuracy: number | null;
+  correct_trials: number;
+  total_attempts: number;
+  completed_at: string;
+  is_test: boolean;
+}
+interface ResultsSnapshot {
+  people: SnapshotPerson[];
+  rows: SnapshotRow[];
+  updated_at: string;
+}
+
+const snapshotRef = () => db().collection('meta').doc('results_snapshot');
+const SNAPSHOT_MEMORY_MS = 15_000;
+const g = globalThis as unknown as { __corsiSnapshot?: { at: number; data: ResultsSnapshot } };
+
+async function buildResultsSnapshot(): Promise<ResultsSnapshot> {
+  const [ps, ss] = await Promise.all([participants().get(), sessions().where('status', '==', 'completed').get()]);
+  const people = ps.docs
+    .map((d) => {
+      const p = d.data() as ParticipantDoc;
+      return { id: d.id, code: p.code, is_test: Boolean(p.is_test), created_at: String(p.created_at ?? '') };
+    })
+    .sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const rows = ss.docs.map((d) => {
+    const s = d.data() as SessionDoc;
+    return {
+      pid: s.participant_id,
+      condition: s.condition,
+      condition_order: s.condition_order,
+      corsi_span: s.corsi_span ?? 0,
+      accuracy: s.accuracy ?? null,
+      correct_trials: s.correct_trials ?? 0,
+      total_attempts: s.total_attempts ?? 0,
+      completed_at: s.test_completed_at ?? '',
+      is_test: Boolean(s.is_test)
+    };
+  });
+  return { people, rows, updated_at: iso() };
+}
+
+/** Rebuilds the summary after a change. Never fails the action that triggered it (the next change retries). */
+export async function refreshResultsSnapshot() {
+  try {
+    const data = await buildResultsSnapshot();
+    await snapshotRef().set(data);
+    g.__corsiSnapshot = { at: Date.now(), data };
+  } catch (err) {
+    console.error('[corsi] could not refresh results snapshot:', (err as Error).message);
+  }
+}
+
+async function loadResultsSnapshot(): Promise<ResultsSnapshot> {
+  const cached = g.__corsiSnapshot;
+  if (cached && Date.now() - cached.at < SNAPSHOT_MEMORY_MS) return cached.data;
+  const snap = await snapshotRef().get();
+  let data = snap.exists ? (snap.data() as ResultsSnapshot) : null;
+  if (!data) {
+    data = await buildResultsSnapshot(); // first use only
+    await snapshotRef().set(data);
+  }
+  g.__corsiSnapshot = { at: Date.now(), data };
+  return data;
+}
+
+const byLabelThenOrder = (a: { participant: string; condition_order: number }, b: { participant: string; condition_order: number }) =>
+  a.participant.localeCompare(b.participant, undefined, { numeric: true }) || a.condition_order - b.condition_order;
+
 /**
  * Completed results for the public charts. Participants are labelled #1, #2… in sign-up order — never by
  * their code, because codes are also sign-in IDs. The viewer's own results are labelled "You".
  */
 export async function getPublicResults(viewerPid?: string) {
-  const [ps, ss] = await Promise.all([participants().get(), sessions().where('status', '==', 'completed').get()]);
-  const real = ps.docs
-    .map((d) => ({ id: d.id, ...(d.data() as ParticipantDoc) }))
-    .filter((p) => !p.is_test)
-    .sort((a, b) => String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")));
+  const snap = await loadResultsSnapshot();
+  const real = snap.people.filter((p) => !p.is_test);
   const label = new Map(real.map((p, i) => [p.id, p.id === viewerPid ? 'You' : `#${i + 1}`]));
-  const rows = ss.docs
-    .map((d) => d.data() as SessionDoc)
-    .filter((s) => !s.is_test && label.has(s.participant_id))
+  const rows = snap.rows
+    .filter((s) => !s.is_test && label.has(s.pid))
     .map((s) => ({
-      participant: label.get(s.participant_id)!,
+      participant: label.get(s.pid)!,
       condition: s.condition,
       condition_order: s.condition_order,
-      corsi_span: s.corsi_span ?? 0,
+      corsi_span: s.corsi_span,
       accuracy: s.accuracy,
-      correct_trials: s.correct_trials ?? 0,
-      total_attempts: s.total_attempts ?? 0,
-      completed_at: s.test_completed_at ?? ''
+      correct_trials: s.correct_trials,
+      total_attempts: s.total_attempts,
+      completed_at: s.completed_at
     }))
-    .sort((a, b) => a.participant.localeCompare(b.participant, undefined, { numeric: true }) || a.condition_order - b.condition_order);
-  return { total_participants: real.length, sessions: rows, generated_at: iso() };
+    .sort(byLabelThenOrder);
+  return { total_participants: real.length, sessions: rows, generated_at: iso(), data_changed_at: snap.updated_at };
 }
 
 // ---------------------------------------------------------------- admin
 /** Completed results labelled by participant code, for the admin's live, downloadable charts. */
 export async function getAdminResults(includeTest: boolean) {
-  const [ps, ss] = await Promise.all([participants().get(), sessions().where('status', '==', 'completed').get()]);
-  const people = ps.docs.map((d) => ({ id: d.id, ...(d.data() as ParticipantDoc) })).filter((p) => includeTest || !p.is_test);
+  const snap = await loadResultsSnapshot();
+  const people = snap.people.filter((p) => includeTest || !p.is_test);
   const label = new Map(people.map((p) => [p.id, p.code]));
-  const rows = ss.docs
-    .map((d) => d.data() as SessionDoc)
-    .filter((s) => label.has(s.participant_id))
+  const rows = snap.rows
+    .filter((s) => label.has(s.pid))
     .map((s) => ({
-      participant: label.get(s.participant_id)!,
+      participant: label.get(s.pid)!,
       condition: s.condition,
       condition_order: s.condition_order,
-      corsi_span: s.corsi_span ?? 0,
+      corsi_span: s.corsi_span,
       accuracy: s.accuracy,
-      completed_at: s.test_completed_at ?? ''
+      completed_at: s.completed_at
     }))
-    .sort((a, b) => a.participant.localeCompare(b.participant, undefined, { numeric: true }) || a.condition_order - b.condition_order);
-  return { total_participants: people.length, sessions: rows, generated_at: iso() };
+    .sort(byLabelThenOrder);
+  return { total_participants: people.length, sessions: rows, generated_at: iso(), data_changed_at: snap.updated_at };
 }
 
 export async function getAdminData() {
@@ -742,6 +833,7 @@ export async function adminDeleteSession(adminEmail: string, sid: string) {
       experiment_completed_at: null
     });
   }
+  await refreshResultsSnapshot();
 }
 
 export async function adminDeleteParticipant(adminEmail: string, pid: string) {
@@ -762,4 +854,5 @@ export async function adminDeleteParticipant(adminEmail: string, pid: string) {
   for (const d of ss.docs) await deleteSessionTree(d.ref);
   if (p.code) await db().collection('codes').doc(p.code).delete();
   await pRef.delete();
+  await refreshResultsSnapshot();
 }

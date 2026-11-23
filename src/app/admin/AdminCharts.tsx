@@ -10,7 +10,7 @@ import { pairSummaries, pValuesText } from '@/lib/simple-results';
 
 const TABLE_TITLE = 'Results table';
 
-const REFRESH_MS = 10_000;
+const REFRESH_MS = 30_000;
 
 type Data = { total_participants: number; sessions: ResultRow[]; generated_at: string };
 

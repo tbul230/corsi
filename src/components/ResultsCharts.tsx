@@ -46,7 +46,7 @@ export default function ResultsCharts({
   const [participant, setParticipant] = useState<string>('all');
   const [showTable, setShowTable] = useState(false);
   // Grow-in animation only when the page first opens. Re-animating on every live refresh made the numbers on the
-  // bars disappear for a moment every 10 seconds (labels are hidden while an animation plays).
+  // bars disappear for a moment every refresh (labels are hidden while an animation plays).
   const [animate, setAnimate] = useState(true);
   useEffect(() => {
     const t = setTimeout(() => setAnimate(false), 1500);

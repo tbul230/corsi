@@ -2,7 +2,8 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import Board from '~/components/Board';
 import useStore from '~/store/useStore';
 import { checkAnswer, generateLocation } from '~/utils';
-import BoardHead from '~/components/BoardHead';
+import Button from '~/components/Button';
+import Controls from '~/components/Controls';
 import { MAX_COUNT, BOARD_LENGTH } from '~/constants';
 
 const Test = (): JSX.Element => {
@@ -12,6 +13,8 @@ const Test = (): JSX.Element => {
   const [answer, setAnswer] = useState<number[]>([]);
   const {
     warning,
+    correct,
+    wrong,
     setScore,
     setWrong,
     setCorrect,
@@ -69,9 +72,44 @@ const Test = (): JSX.Element => {
     }
   };
 
+  const spanEntries = Array.from({ length: MAX_COUNT }, (_, i) => i + 1);
+  const busy = flow || correct || wrong;
+  let hint = correct || wrong ? '' : 'Press Start, then watch the blocks light up.';
+  if (start && !correct && !wrong) {
+    hint = flow
+      ? 'Watch the order.'
+      : type === 'forward'
+        ? 'Tap the blocks in the order they lit up, then press Done.'
+        : 'Tap the blocks in reverse order, last one first, then press Done.';
+  }
+
   return (
-    <div>
-      <BoardHead start={start} startHandler={startHandler} />
+    <div className="test">
+      <div className="side">
+        <div>
+          <p className="span-label">Blocks to remember</p>
+          <p className="span-value">
+            {count} <small>of {MAX_COUNT}</small>
+          </p>
+          <div className="pips" aria-hidden="true">
+            {spanEntries.map((n) => (
+              <span
+                key={n}
+                className={`pip${n < count ? ' is-done' : ''}${n === count ? ' is-now' : ''}`}
+              />
+            ))}
+          </div>
+        </div>
+        <p className="hint" aria-live="polite">
+          {hint}
+        </p>
+        <div>
+          <Button onClick={startHandler} disabled={busy}>
+            {start ? 'Done' : 'Start'}
+          </Button>
+        </div>
+              </div>
+      {!start && <Controls />}
       <Board
         locations={locations}
         answer={answer}

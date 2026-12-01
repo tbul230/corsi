@@ -1,8 +1,7 @@
 import { useNavigate } from 'react-router-dom';
-import homeIcon from '~/assets/icons/home.svg';
 import Button from '~/components/Button';
-
 import useStore from '~/store/useStore';
+import { MAX_COUNT } from '~/constants';
 
 const Info = (): JSX.Element | null => {
   const {
@@ -36,58 +35,35 @@ const Info = (): JSX.Element | null => {
     return null;
   }
 
+  if (finished) {
+    return (
+      <div className={`status${wrong ? ' is-miss' : ''}`} role="status">
+        <p>Your span</p>
+        <div className="final">{score}</div>
+        <p>
+          {score === MAX_COUNT
+            ? `You remembered all ${MAX_COUNT} blocks.`
+            : 'Your second miss ended the test.'}
+        </p>
+        <div className="row">
+          <Button onClick={() => navigate(0)}>Try again</Button>
+          <a className="btn btn--quiet" href="/">
+            Home
+          </a>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div
-      z="10"
-      position="absolute"
-      top="0"
-      left="0"
-      right="0"
-      bottom="0"
-      bg={correct ? 'green-400 op-70' : 'op-70 red-400'}
-      flex="~ col items-center justify-center">
-      {finished ? (
-        <>
-          <p flex="~ items-center" gap="10px" text="center 2rem white">
-            Your score is <span text=" 3rem">{score}</span>
-          </p>
-          <div flex="~" gap="20px" m="t-2">
-            <a
-              href="/"
-              flex="~ items-center justify-center"
-              gap="5px"
-              decoration="none"
-              w="100px"
-              transition="bg 300"
-              bg="hover:white sky-100"
-              text="sky-500 xl"
-              b="1 solid sky-100"
-              p="y-1">
-              <img alt="home icon" w="20px" src={homeIcon} />
-              <p font="500">Home</p>
-            </a>
-            <Button
-              b="1 solid sky-500 hover:sky-600"
-              bg="sky-500 hover:sky-600"
-              text="Restart"
-              onClick={() => navigate(0)}
-            />
-          </div>
-        </>
-      ) : (
-        <>
-          <p text="center 4rem white">
-            {correct && 'Correct'}
-            {wrong && 'Wrong'}
-          </p>
-          <Button
-            b="1 solid sky-500 hover:sky-600"
-            bg="sky-500 hover:sky-600"
-            text="Continue"
-            onClick={continueHandler}
-          />
-        </>
-      )}
+    <div className={`status${wrong ? ' is-miss' : ''}`} role="status">
+      <h2>{correct ? 'Correct' : 'Not quite'}</h2>
+      <p>
+        {correct
+          ? `Next: ${count + 1} blocks.`
+          : 'You get one retry. The blocks will be in new places.'}
+      </p>
+      <Button onClick={continueHandler}>{correct ? 'Next round' : 'Retry'}</Button>
     </div>
   );
 };

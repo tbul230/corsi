@@ -1,10 +1,11 @@
-const NotFound = (): JSX.Element => {
-  return (
-    <div text="center red-400">
-      <p text="10rem ">404</p>
-      <p text="3rem">Not Found</p>
-    </div>
-  );
-};
+const NotFound = (): JSX.Element => (
+  <div className="lost">
+    <h1>This page doesn’t exist.</h1>
+    <p>The link may be old or mistyped.</p>
+    <a className="btn" href="/">
+      Back to the start
+    </a>
+  </div>
+);
 
 export default NotFound;

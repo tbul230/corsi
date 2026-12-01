@@ -1,17 +1,16 @@
 import { Outlet } from 'react-router-dom';
-import homeIcon from '~/assets/icons/home.svg';
 
-const Layout = (): JSX.Element => {
-  return (
-    <div bg="sky-100" min-h="screen" flex="~ col" p="4">
-      <a href="/" flex="~ self-start" m="b-2">
-        <img alt="home icon" src={homeIcon} />
+const Layout = (): JSX.Element => (
+  <div className="shell">
+    <header className="masthead">
+      <a href="/" className="wordmark">
+        Corsi test
       </a>
-      <div flex="~ col items-center justify-center 1">
-        <Outlet />
-      </div>
-    </div>
-  );
-};
+    </header>
+    <main className="page">
+      <Outlet />
+    </main>
+  </div>
+);
 
 export default Layout;

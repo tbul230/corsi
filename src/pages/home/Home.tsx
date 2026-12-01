@@ -1,37 +1,36 @@
-import Cube from '~/components/Cube/';
-import { INTRODUCTION } from '~/constants';
+import DemoBoard from '~/components/DemoBoard';
+import { MAX_COUNT } from '~/constants';
 
-const Home = (): JSX.Element => {
-  return (
-    <div p="sm:7 3" w="md:1/2 full" max-w="700px" b="1 solid sky-400">
-      <h1 text="center 5xl sky-400" mb="4">
-        Corsi Task
-      </h1>
-      <div float="md:left none" m="md:r-5 r-0" flex="~ justify-center items-center">
-        <Cube animated />
-      </div>
-      <div>
-        <p text="xl gray-800" font="400">
-          {INTRODUCTION}
-        </p>
-        <a
-          decoration="none"
-          display="block"
-          w="full"
-          m="t-4 x-auto"
-          p="1"
-          transition="bg 300"
-          b="1 solid sky-500 hover:sky-600"
-          bg="sky-500 hover:sky-600"
-          font="500"
-          cursor="pointer"
-          text="xl white center"
-          href="/test">
-          Start Test
+const Home = (): JSX.Element => (
+  <div className="home">
+    <div>
+      <h1>Watch the blocks. Tap them back in order.</h1>
+      <p className="lede">
+        The Corsi block-tapping test measures visual-spatial working memory, the kind you use to
+        remember where things are. It starts with 2 blocks and builds to {MAX_COUNT}.
+      </p>
+      <div className="actions">
+        <a className="btn" href="/test">
+          Start the test
         </a>
       </div>
+      <dl className="rules">
+        <div>
+          <dt>Forward</dt>
+          <dd>Tap the blocks in the order they lit up.</dd>
+        </div>
+        <div>
+          <dt>Backward</dt>
+          <dd>Tap them in reverse, last one first. This is harder.</dd>
+        </div>
+        <div>
+          <dt>Misses</dt>
+          <dd>You can miss once and retry. A second miss ends the test.</dd>
+        </div>
+      </dl>
     </div>
-  );
-};
+    <DemoBoard />
+  </div>
+);
 
 export default Home;

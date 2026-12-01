@@ -1,24 +1,11 @@
-import { HTMLAttributes } from 'react';
+import { ButtonHTMLAttributes } from 'react';
 
-interface ButtonProps extends HTMLAttributes<HTMLButtonElement> {
-  onClick: () => void;
-  text: string;
+interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  quiet?: boolean;
 }
 
-const Button = ({ onClick, text, ...rest }: ButtonProps): JSX.Element => {
-  return (
-    <button
-      text="xl white center"
-      p="y-1 x-1"
-      min-w="sm:100px 60px"
-      transition="bg 300"
-      cursor="pointer"
-      font="500"
-      onClick={onClick}
-      {...rest}>
-      {text}
-    </button>
-  );
-};
+const Button = ({ quiet, className = '', ...rest }: ButtonProps): JSX.Element => (
+  <button type="button" className={['btn', quiet && 'btn--quiet', className].filter(Boolean).join(' ')} {...rest} />
+);
 
 export default Button;
